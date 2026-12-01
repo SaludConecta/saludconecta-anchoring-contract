@@ -1,0 +1,26 @@
+{
+  "name": "saludconecta-anchoring-contract",
+  "version": "1.0.0",
+  "description": "SaludConecta IntegrityAnchor smart contract for daily Merkle root anchoring",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "test:solidity": "hardhat test solidity",
+    "test:mocha": "hardhat test mocha",
+    "node": "hardhat node",
+    "deploy:localhost": "hardhat run scripts/deploy.ts --network localhost"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^3.0.0",
+    "@types/chai": "^5.2.2",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.15.0",
+    "chai": "^5.2.0",
+    "ethers": "^6.13.5",
+    "hardhat": "^3.0.0",
+    "mocha": "^11.1.0",
+    "typescript": "^5.8.3"
+  }
+}
