@@ -1,0 +1,11 @@
+node_modules/
+artifacts/
+cache/
+dist/
+coverage/
+typechain-types/
+types/
+.env
+.env.*
+!.env.example
+*.log
