@@ -1,4 +1,4 @@
-import { defineConfig } from "hardhat/config";
+import { configVariable, defineConfig } from "hardhat/config";
 import hardhatToolboxMochaEthersPlugin from "@nomicfoundation/hardhat-toolbox-mocha-ethers";
 
 const anchorerPrivateKey = process.env.ANCHORER_PRIVATE_KEY;
@@ -30,5 +30,15 @@ export default defineConfig({
           },
         }
       : {}),
+    // Public testnet. Values are resolved only when --network sepolia is used,
+    // from environment variables or the Hardhat keystore (`npx hardhat keystore set`).
+    // The deployer becomes the contract owner; keep its key off the anchoring service.
+    sepolia: {
+      type: "http",
+      chainType: "l1",
+      url: configVariable("SEPOLIA_RPC_URL"),
+      chainId: 11155111,
+      accounts: [configVariable("SEPOLIA_DEPLOYER_PRIVATE_KEY")],
+    },
   },
 });
