@@ -1,0 +1,84 @@
+name: Local anchoring verification
+
+on:
+  push:
+    branches: [feature/tf-anchor-verification]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Anchor and verify a synthetic permission ledger
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > test/tf-anchor-evidence.test.ts <<'EOF'
+          import { createHash } from "node:crypto";
+          import { writeFile } from "node:fs/promises";
+          import { expect } from "chai";
+          import hre from "hardhat";
+
+          const digest = (...values: Uint8Array[]) =>
+            createHash("sha256").update(Buffer.concat(values)).digest();
+
+          describe("daily permission evidence", function () {
+            it("anchors, reads back and detects a modified synthetic record", async function () {
+              const { ethers } = await hre.network.getOrCreate();
+              const [signer] = await ethers.getSigners();
+              const contract = await ethers.deployContract("IntegrityAnchor", [signer.address]);
+              await contract.waitForDeployment();
+
+              // Already-canonicalized synthetic permission links, in sequence order.
+              const links = [Buffer.from("synthetic:1:GRANTED"), Buffer.from("synthetic:2:REVOKED")];
+              const leaves = links.map((link) => digest(link));
+              const salt = Buffer.alloc(32, 0x42);
+              const published = (left: Uint8Array) => "0x" + digest(digest(left, leaves[1]), salt).toString("hex");
+              const root = published(leaves[0]);
+              const period = 20_788;
+              const chainId = (await ethers.provider.getNetwork()).chainId;
+              expect(chainId).to.equal(31337n);
+
+              const tx = await contract.anchor(period, root);
+              const receipt = await tx.wait();
+              expect(receipt?.status).to.equal(1);
+              const [storedRoot,, blockNumber] = await contract.getAnchor(period);
+              expect(storedRoot).to.equal(root);
+              expect(blockNumber).to.equal(BigInt(receipt!.blockNumber));
+              expect(await contract.isAnchored(period)).to.equal(true);
+              const tampered = published(digest(Buffer.from("synthetic:1:DENIED")));
+              expect(tampered).not.to.equal(storedRoot);
+
+              const evidence = {
+                chainId: Number(chainId), network: "Hardhat simulated",
+                transactionHash: tx.hash, blockNumber: receipt!.blockNumber,
+                periodUtcDay: period, publishedRoot: root, storedRoot,
+                tamperedRoot: tampered, modificationDetected: tampered !== storedRoot,
+                contract: await contract.getAddress()
+              };
+              await writeFile("anchor-evidence.json", JSON.stringify(evidence, null, 2));
+              console.log(JSON.stringify(evidence));
+            });
+          });
+          EOF
+          npx --no-install hardhat test mocha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: local-anchor-evidence
+          path: anchor-evidence.json
+          if-no-files-found: error
